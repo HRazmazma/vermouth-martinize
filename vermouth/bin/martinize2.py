@@ -561,12 +561,13 @@ def entry():
         const=True,
         default=None,
         type=Path,
-        help=("Contact-map based elastic network: only add elastic bonds "
-              "between residues in contact in the input structure, using the "
-              "same contact map (OV + rCSU) as GoMartini. Accepts a contact "
-              "map file, or just provide the flag to calculate it as part of "
-              "Martinize2. All other elastic network options still apply. "
-              "Requires -elastic.")
+        help=("Native-contact elastic network (NC-EN): only add elastic "
+              "bonds between residues that are in contact in the input "
+              "structure, instead of between all residues within the distance "
+              "cutoffs. Contacts are determined from atomic overlap and "
+              "chemistry (OV + rCSU). Accepts a contact map file, or just "
+              "provide the flag to calculate it as part of Martinize2. All "
+              "other elastic network options still apply. Requires -elastic.")
     )
     rb_group.add_argument(
         "-ecm-write-file",
@@ -1068,7 +1069,24 @@ def entry():
             if args.rb_unit == "all":
                 # contacts between molecules are needed in that case
                 system = vermouth.MergeAllMolecules().run_system(system)
-            if args.rb_contact_map_write_file and len(system.molecules) > 1:
+                contact_system = system
+            elif args.merge_chains and args.rb_unit != "chain":
+                # Chains merged with -merge share an elastic network, so the
+                # contacts between them are needed too. They are calculated
+                # on merged copies, as the system itself is only merged
+                # after martinize.
+                contact_system = vermouth.System(force_field=system.force_field)
+                for molecule in system.molecules:
+                    contact_system.add_molecule(molecule.copy())
+                if "all" in args.merge_chains:
+                    vermouth.MergeAllMolecules().run_system(contact_system)
+                else:
+                    for chain_set in args.merge_chains:
+                        vermouth.MergeChains(chains=chain_set.split(","),
+                                             all_chains=False).run_system(contact_system)
+            else:
+                contact_system = system
+            if args.rb_contact_map_write_file and len(contact_system.molecules) > 1:
                 LOGGER.warning("The elastic network contact map can only be "
                                "written for a single molecule. It will not "
                                "be written.", type="general")
@@ -1077,7 +1095,7 @@ def entry():
                 rb_write_file = args.rb_contact_map_write_file
             contact_map_generator = GenerateContactMap(write_file=rb_write_file)
             rb_contacts = []
-            for molecule in system.molecules:
+            for molecule in contact_system.molecules:
                 rb_contacts.extend(contact_map_generator.run_molecule(molecule))
         rb_contact_criterion = (
             vermouth.processors.apply_rubber_band.make_contact_map_criterion(rb_contacts)
