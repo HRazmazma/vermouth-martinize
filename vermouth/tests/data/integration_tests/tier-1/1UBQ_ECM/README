@@ -1,0 +1,11 @@
+### DETAILS:
+
+# Ubiquitin 1UBQ
+
+### TEST:
+
+# -ff martini3001
+# contact-map based elastic network (-ecm)
+# the contact map is calculated as part of martinize2
+# and written out (-ecm-write-file); elastic bonds
+# are only placed between residues in contact

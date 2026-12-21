@@ -25,7 +25,8 @@ from vermouth.processors import apply_rubber_band
 from vermouth.processors.apply_rubber_band import (same_chain,
                                                    make_same_region_criterion,
                                                    are_connected,
-                                                   build_connectivity_matrix)
+                                                   build_connectivity_matrix,
+                                                   make_contact_map_criterion)
 from vermouth.tests.helper_functions import test_molecule
 
 # pylint: disable=redefined-outer-name
@@ -533,3 +534,70 @@ def test_compute_force_constants(lower_bound, upper_bound, decay_factor, decay_p
 
     # Assert the result against the expected output
     assert result == pytest.approx(expected_output)
+
+
+@pytest.mark.parametrize('contacts, symmetric, left, right, outcome', (
+    # contact listed in both directions
+    ([(1, 'A', 4, 'A'), (4, 'A', 1, 'A')], True, 0, 6, True),
+    # node order does not matter
+    ([(1, 'A', 4, 'A'), (4, 'A', 1, 'A')], True, 6, 0, True),
+    # any bead of a residue in contact matches
+    ([(1, 'A', 4, 'A'), (4, 'A', 1, 'A')], True, 2, 7, True),
+    # residues not in the contact map
+    ([(1, 'A', 4, 'A'), (4, 'A', 1, 'A')], True, 3, 6, False),
+    # contact listed in one direction only
+    ([(1, 'A', 4, 'A')], True, 0, 6, False),
+    ([(1, 'A', 4, 'A')], False, 0, 6, True),
+    # chain has to match as well
+    ([(1, 'B', 4, 'B'), (4, 'B', 1, 'B')], True, 0, 6, False),
+))
+def test_make_contact_map_criterion(test_molecule, contacts, symmetric,
+                                    left, right, outcome):
+    """
+    Test that the contact map criterion tells which residues are in contact.
+    """
+    criterion = make_contact_map_criterion(contacts, symmetric=symmetric)
+    assert criterion(test_molecule, left, right) == outcome
+
+
+@pytest.mark.parametrize('contacts, symmetric, outcome', (
+    # without a contact map; same as in test_apply_rubber_bands
+    (None, True, [(0, 5), (0, 6), (3, 6)]),
+    # only residues 1 and 4 are in contact
+    ([(1, 'A', 4, 'A'), (4, 'A', 1, 'A')], True, [(0, 6)]),
+    # 2-4 is listed in one direction only
+    ([(1, 'A', 4, 'A'), (4, 'A', 1, 'A'), (2, 'A', 4, 'A')], True, [(0, 6)]),
+    ([(1, 'A', 4, 'A'), (4, 'A', 1, 'A'), (2, 'A', 4, 'A')], False, [(0, 6), (3, 6)]),
+    # 1-2 are in contact but too close in sequence
+    ([(1, 'A', 2, 'A'), (2, 'A', 1, 'A')], True, []),
+    # empty contact map
+    ([], True, []),
+))
+def test_apply_rubber_bands_contact_map(test_molecule, contacts, symmetric, outcome):
+    """
+    Test that only residues in the contact map get a rubber band, and that the
+    other criteria still apply.
+    """
+    selector = functools.partial(
+        selectors.proto_select_attribute_in,
+        attribute='atomname',
+        values=['BB'])
+    if contacts is None:
+        contact_criterion = None
+    else:
+        contact_criterion = make_contact_map_criterion(contacts, symmetric=symmetric)
+
+    process = vermouth.processors.apply_rubber_band.ApplyRubberBand(
+        selector=selector,
+        lower_bound=0.0,
+        upper_bound=10.,
+        decay_factor=0,
+        decay_power=0.,
+        base_constant=1000,
+        minimum_force=1,
+        bond_type=6,
+        res_min_dist=1,
+        contact_criterion=contact_criterion)
+    process.run_molecule(test_molecule)
+    bonds = [tuple(bond.atoms) for bond in test_molecule.interactions['bonds']]
+    assert bonds == outcome

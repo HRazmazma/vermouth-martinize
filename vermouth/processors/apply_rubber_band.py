@@ -227,7 +227,8 @@ def apply_rubber_band(molecule, selector,
                       lower_bound, upper_bound,
                       decay_factor, decay_power,
                       base_constant, minimum_force,
-                      bond_type, domain_criterion, res_min_dist):
+                      bond_type, domain_criterion, res_min_dist,
+                      contact_criterion=None):
     r"""
     Adds a rubber band elastic network to a molecule.
 
@@ -295,6 +296,12 @@ def apply_rubber_band(molecule, selector,
         Minimum separation between two atoms for a bond to be kept.
         Bonds are kept is the separation is greater or equal to the value
         given.
+    contact_criterion: collections.abc.Callable or None
+        Optional function that establishes if two atoms are allowed to be
+        linked, for instance because their residues are in contact in a
+        contact map (see :func:`make_contact_map_criterion`). It has the same
+        signature as 'domain_criterion'. When ``None`` (the default), every
+        pair passing the other criteria is linked.
     """
     selection = []
     coordinates = []
@@ -338,6 +345,10 @@ def apply_rubber_band(molecule, selector,
                                     selected_nodes=selection)
 
     can_be_linked = (~connected) & same_domain
+    if contact_criterion is not None:
+        in_contact = build_pair_matrix(molecule, contact_criterion, idx_to_node,
+                                       selected_nodes=selection)
+        can_be_linked &= in_contact
     # Multiply the force constant by 0 if the nodes cannot be linked.
     constants *= can_be_linked
     distance_matrix = distance_matrix.round(5)  # For compatibility with legacy
@@ -435,7 +446,62 @@ def make_same_region_criterion(regions):
                 return True
         return False
     return same_region
-    
+
+
+def _residue_key(node):
+    """
+    Returns the ``(chain, resid)`` pair identifying the residue of a node.
+
+    The resid from the input file (stored in the stash) is preferred, as this
+    is the one used in contact maps.
+    """
+    try:
+        resid = node['stash']['resid']
+    except KeyError:
+        resid = node.get('resid')
+    return (node.get('chain'), resid)
+
+
+def make_contact_map_criterion(contacts, symmetric=True):
+    """
+    Returns a criterion telling if two nodes are part of residues in contact.
+
+    The contacts are given as produced by
+    :class:`vermouth.rcsu.contact_map.GenerateContactMap` or
+    :func:`vermouth.rcsu.contact_map.read_go_map`, so as
+    ``(resid_a, chain_a, resid_b, chain_b)`` tuples. The resulting criterion
+    can be passed as 'contact_criterion' to :class:`ApplyRubberBand` to only
+    place elastic bonds between residues that are in contact.
+
+    Parameters
+    ----------
+    contacts: collections.abc.Iterable[tuple]
+        The contacts as ``(resid_a, chain_a, resid_b, chain_b)``.
+    symmetric: bool
+        If ``True`` (the default), a pair of residues is only considered in
+        contact if the contact is listed in both directions. This is the
+        same rule as used by the GoMartini model.
+
+    Returns
+    -------
+    collections.abc.Callable
+        A function that takes a graph and two node keys as arguments, and
+        returns ``True`` if the residues of the two nodes are in contact.
+    """
+    directed = {((chain_a, resid_a), (chain_b, resid_b))
+                for resid_a, chain_a, resid_b, chain_b in contacts}
+    if symmetric:
+        pairs = {frozenset(pair) for pair in directed if pair[::-1] in directed}
+    else:
+        pairs = {frozenset(pair) for pair in directed}
+
+    def in_contact(graph, left, right):
+        key_left = _residue_key(graph.nodes[left])
+        key_right = _residue_key(graph.nodes[right])
+        return frozenset((key_left, key_right)) in pairs
+    return in_contact
+
+
 class ApplyRubberBand(Processor):
     """
     Add an elastic network to a system between particles fulfilling the
@@ -487,6 +553,10 @@ class ApplyRubberBand(Processor):
     res_min_dist_variable: str
         If res_min_dist is not given it will be taken from the force field using
         this variable name.
+    contact_criterion: collections.abc.Callable or None
+        Optional function that establishes if two atoms may be linked, for
+        instance because their residues are in contact in a contact map. See
+        :func:`make_contact_map_criterion`. ``None`` means no restriction.
 
     See Also
     --------
@@ -499,7 +569,8 @@ class ApplyRubberBand(Processor):
                  selector=selectors.select_backbone,
                  bond_type_variable='elastic_network_bond_type',
                  res_min_dist_variable='elastic_network_res_min_dist',
-                 domain_criterion=always_true):
+                 domain_criterion=always_true,
+                 contact_criterion=None):
         super().__init__()
         self.lower_bound = lower_bound
         self.upper_bound = upper_bound
@@ -513,6 +584,7 @@ class ApplyRubberBand(Processor):
         self.domain_criterion = domain_criterion
         self.res_min_dist = res_min_dist
         self.res_min_dist_variable = res_min_dist_variable
+        self.contact_criterion = contact_criterion
 
     def run_molecule(self, molecule):
         # Choose the bond type. From high to low, the priority order is:
@@ -541,5 +613,6 @@ class ApplyRubberBand(Processor):
                           minimum_force=self.minimum_force,
                           bond_type=bond_type,
                           domain_criterion=self.domain_criterion,
-                          res_min_dist=res_min_dist)
+                          res_min_dist=res_min_dist,
+                          contact_criterion=self.contact_criterion)
         return molecule

@@ -706,24 +706,27 @@ Read RCSU Go model contact maps.
 """
 
 
-def read_go_map(system, file_path):
+def parse_go_map(file_path):
     """
     Read a RCSU contact map from the c code as published in
-    doi:10.5281/zenodo.3817447. The format requires all
-    contacts to have 18 columns and the first column to be
-    a capital R.
+    doi:10.5281/zenodo.3817447, or as written by martinize2. The format
+    requires all contacts to have 18 columns and the first column to be
+    a capital R. Only OV and rCSU contacts are kept.
 
     Parameters
     ----------
-    system: vermouth.system.System
-        The system to process. Is modified in-place.
     file_path: :class:`pathlib.Path`
         path to the contact map file
 
     Returns
     -------
     list(tuple)
-        contact as chain id, res id, chain id, res id
+        contact as res id, chain id, res id, chain id
+
+    Raises
+    ------
+    IOError
+        If no contact could be read from the file.
     """
     with open(file_path, "r", encoding='UTF-8') as _file:
         contacts = []
@@ -741,8 +744,23 @@ def read_go_map(system, file_path):
 
         if len(contacts) == 0:
             raise IOError("You contact map is empty. Are you sure it has the right formatting?")
+    return contacts
 
-    system.go_params["go_map"].append(contacts)
+
+def read_go_map(system, file_path):
+    """
+    Read a RCSU contact map from the c code as published in
+    doi:10.5281/zenodo.3817447 and store it in
+    ``system.go_params["go_map"]``. See :func:`parse_go_map` for the format.
+
+    Parameters
+    ----------
+    system: vermouth.system.System
+        The system to process. Is modified in-place.
+    file_path: :class:`pathlib.Path`
+        path to the contact map file
+    """
+    system.go_params["go_map"].append(parse_go_map(file_path))
 
 
 def do_contacts(molecule, write_file):

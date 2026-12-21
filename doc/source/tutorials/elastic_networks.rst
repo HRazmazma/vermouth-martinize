@@ -29,6 +29,12 @@ Elastic networks are applied in Martinize2 as per the section of the help::
   -eunit RB_UNIT        Establish what is the structural unit for the elastic network. Bonds are only created within a unit. Options are molecule, chain,
                         all, or aspecified region defined by resids, with followingformat: <start_resid_1>:<end_resid_1>, <start_resid_2>:<end_resid_2>...
                         (default: molecule)
+  -ecm [RB_CONTACT_MAP]
+                        Contact-map based elastic network: only add elastic bonds between residues in contact in the input structure, using the
+                        same contact map (OV + rCSU) as GoMartini. Accepts a contact map file, or just provide the flag to calculate it as part of
+                        Martinize2. All other elastic network options still apply. Requires -elastic. (default: None)
+  -ecm-write-file [RB_CONTACT_MAP_WRITE_FILE]
+                        Write out the elastic network contact map to file if calculating it as part of Martinize2. (default: False)
 
 Let's have a look at how to combine these in more detail.
 
@@ -126,6 +132,31 @@ Finally:
 
 Will write elastic networks internally between residues 1 to 100, and residues 150 to 200, but *not* between either of
 these domains, nor between either of these domains and residues 101 to 149.
+
+
+Contact-map based elastic networks
+----------------------------------
+
+Instead of connecting every pair of backbone beads within the cutoff, the elastic network can be restricted to
+residues that are actually in contact in the input structure. The contacts are found with the same contact map
+as the :doc:`Go model <go_models>`: overlap (OV) and rCSU contacts calculated
+from the atomistic structure. As in the Go model, a contact is only used if it is found in both directions.
+
+``martinize2 -f protein.pdb -o topol.top -x cg_protein.pdb -ff martini3001 -elastic -ecm``
+
+All other elastic network flags still apply on top of the contact map: a bond is only written between residues in
+contact *and* within the ``-el``/``-eu`` cutoffs, further apart than ``-ermd`` residues, in the same ``-eunit``, and so on.
+The equilibrium length and force constant are computed exactly as for the distance-based network.
+
+The contact map is calculated from the input structure by default. To check it, write it out with
+``-ecm-write-file``. A contact map file in the same format as accepted by ``-go`` can also be given instead:
+
+``martinize2 -f protein.pdb -o topol.top -x cg_protein.pdb -ff martini3001 -elastic -ecm contact_map.out``
+
+This contact-map based network was developed and benchmarked for the
+`high-resolution Martini 3 protein model <https://github.com/Martini-Force-Field-Initiative/HighResolutionM3ProteinModel>`_
+(`Borges-Araújo et al., 2026 <https://www.biorxiv.org/content/10.64898/2026.11.24.766588v1>`_).
+For other Martini protein models, the conventional distance-based network (without ``-ecm``) remains the default.
 
 
 Visualising elastic networks
