@@ -282,7 +282,7 @@ here in detail. Instead, see for example
 :class:`~vermouth.rcsu.go_vs_includes.VirtualSiteCreator`.
 
 Relevant CLI options: ``-elastic``, ``-ef``, ``-el``, ``-eu``, ``-ermd``,
-``-ea``, ``-ep``, ``-em``, ``-eb``, ``-eunit``, ``-ecm``,
+``-ea``, ``-ep``, ``-es``, ``-em``, ``-eb``, ``-eunit``, ``-ecm``,
 ``-ecm-write-file``, ``-go``,
 ``-go-eps``, ``-go-moltype``, ``-go-low``, ``-go-up``, ``-go-res-dist`` 
 
