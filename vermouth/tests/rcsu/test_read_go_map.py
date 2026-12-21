@@ -17,7 +17,7 @@
 Unit tests for the Go contact map reader.
 """
 import pytest
-from vermouth.rcsu.contact_map import read_go_map
+from vermouth.rcsu.contact_map import read_go_map, parse_go_map
 import vermouth
 from vermouth.tests.helper_functions import test_molecule
 
@@ -84,3 +84,17 @@ def test_go_error(test_molecule, tmp_path):
 
     with pytest.raises(IOError):
         read_go_map(system, tmp_path / "go_file.txt")
+
+
+def test_parse_go_map(tmp_path):
+    """
+    parse_go_map returns the contacts without touching a system.
+    """
+    lines = """
+         R      1     1  LYS A    1        2  VAL A    2       3.8094     1 1 1 1    11     369    0
+         R      6     1  LYS A    1       40  THR A   40       5.4657     0 1 1 0   222     238    0
+         R     15     2  VAL A    2       39  ASN A   39       4.2809     0 1 1 1   -13     121    0
+         """
+    with open(tmp_path / "go_file.txt", "w", encoding='utf-8') as in_file:
+        in_file.write(lines)
+    assert parse_go_map(tmp_path / "go_file.txt") == [(1, "A", 2, "A"), (2, "A", 39, "A")]

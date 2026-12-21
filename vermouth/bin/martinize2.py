@@ -48,7 +48,7 @@ from vermouth.map_input import (
     generate_all_self_mappings,
     combine_mappings,
 )
-from vermouth.rcsu.contact_map import GenerateContactMap, read_go_map
+from vermouth.rcsu.contact_map import GenerateContactMap, read_go_map, parse_go_map
 from vermouth.rcsu.go_pipeline import GoPipeline
 from vermouth.gmx.topology import write_gmx_topology
 
@@ -554,6 +554,30 @@ def entry():
             "format: <start_resid_1>:<end_resid_1>, <start_resid_2>:<end_resid_2>..."
         ),
     )
+    rb_group.add_argument(
+        "-ecm",
+        dest="rb_contact_map",
+        nargs='?',
+        const=True,
+        default=None,
+        type=Path,
+        help=("Contact-map based elastic network: only add elastic bonds "
+              "between residues in contact in the input structure, using the "
+              "same contact map (OV + rCSU) as GoMartini. Accepts a contact "
+              "map file, or just provide the flag to calculate it as part of "
+              "Martinize2. All other elastic network options still apply. "
+              "Requires -elastic.")
+    )
+    rb_group.add_argument(
+        "-ecm-write-file",
+        dest="rb_contact_map_write_file",
+        nargs='?',
+        const='contact_map_martinize.out',
+        default=False,
+        type=Path,
+        help=("Write out the elastic network contact map to file if "
+              "calculating it as part of Martinize2.")
+    )
     go_group = parser.add_argument_group("Virtual site based GoMartini")
     go_group.add_argument(
         "-go",
@@ -874,6 +898,12 @@ def entry():
             "be used together."
         )
 
+    if args.rb_contact_map and not args.elastic:
+        parser.error(
+            "The -ecm flag restricts the elastic network to a contact map. "
+            "It requires the -elastic flag."
+        )
+
     if args.to_ff.startswith("elnedyn"):
         # FIXME: This type of thing should be added to the FF itself.
         LOGGER.info(
@@ -1026,6 +1056,32 @@ def entry():
             LOGGER.info("Generating Go model contact map.", type="step")
             GenerateContactMap(write_file=args.go_write_file).run_system(system)
 
+    # The contact map for a contact-map based elastic network has to be
+    # obtained at atomistic resolution as well.
+    rb_contact_criterion = None
+    if args.elastic and args.rb_contact_map:
+        if isinstance(args.rb_contact_map, Path):
+            LOGGER.info("Reading elastic network contact map.", type="step")
+            rb_contacts = parse_go_map(args.rb_contact_map)
+        else:
+            LOGGER.info("Generating elastic network contact map.", type="step")
+            if args.rb_unit == "all":
+                # contacts between molecules are needed in that case
+                system = vermouth.MergeAllMolecules().run_system(system)
+            if args.rb_contact_map_write_file and len(system.molecules) > 1:
+                LOGGER.warning("The elastic network contact map can only be "
+                               "written for a single molecule. It will not "
+                               "be written.", type="general")
+                rb_write_file = False
+            else:
+                rb_write_file = args.rb_contact_map_write_file
+            contact_map_generator = GenerateContactMap(write_file=rb_write_file)
+            rb_contacts = []
+            for molecule in system.molecules:
+                rb_contacts.extend(contact_map_generator.run_molecule(molecule))
+        rb_contact_criterion = (
+            vermouth.processors.apply_rubber_band.make_contact_map_criterion(rb_contacts)
+        )
 
     # Run martinize on the system.
     system = martinize(
@@ -1137,8 +1193,12 @@ def entry():
             selector=selector,
             domain_criterion=domain_criterion,
             res_min_dist=args.res_min_dist,
+            contact_criterion=rb_contact_criterion,
         )
         rubber_band_processor.run_system(system)
+        if rb_contact_criterion is not None:
+            for molecule in system.molecules:
+                molecule.citations.add('contact_map_EN')
 
     # If required add some water bias
     if args.water_bias:

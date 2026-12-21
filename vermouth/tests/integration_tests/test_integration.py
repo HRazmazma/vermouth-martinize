@@ -195,6 +195,7 @@ def _interaction_equal(interaction1, interaction2):
     ['tier-1', 'EN_region'],
     ['tier-1', 'hst5'],
     ['tier-1', '1UBQ'],
+    ['tier-1', '1UBQ_ECM'],
     ['tier-1', 'lysozyme_GO_internal']
 #   ['tier-2', 'barnase_barstar'],
 #   ['tier-2', 'dna'],
