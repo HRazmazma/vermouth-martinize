@@ -394,18 +394,21 @@ def _contact_info(molecule):
     atypes = []
     res_serial = []
     res_idx = []
-    for residue in G.nodes:
+    # _res_serial counts residues over the whole system, but the contact
+    # arrays are built per molecule, so residues are numbered from 0 here.
+    # Otherwise any molecule but the first one is out of bounds.
+    for res_index, residue in enumerate(G.nodes):
         # we only need these for writing at the end
         resnames.append(G.nodes[residue]['resname'])
         resids.append(G.nodes[residue]['resid'])
         chains.append(G.nodes[residue]['chain'])
-        res_idx.append(G.nodes[residue]['_res_serial'])
+        res_idx.append(res_index)
         subgraph = G.nodes[residue]['graph']
 
         for atom in sorted(subgraph.nodes):
             position = subgraph.nodes[atom].get('position', [np.nan]*3)
             if np.isfinite(position).all():
-                res_serial.append(subgraph.nodes[atom]['_res_serial'])
+                res_serial.append(res_index)
 
                 positions_all.append(subgraph.nodes[atom]['position'] * 10)
 

@@ -155,6 +155,23 @@ def test_contact_info(test_molecule):
     assert equal_graphs(make_residue_graph(test_molecule), G)
 
 
+def test_contact_info_not_first_molecule(test_molecule):
+    """
+    A molecule that is not the first one in the system has residue serials
+    that do not start at 0. The contact arrays are built per molecule, so the
+    residues must still be numbered from 0.
+    """
+    for node in test_molecule.nodes:
+        test_molecule.nodes[node]['_res_serial'] += 10
+
+    result = contact_map._contact_info(test_molecule)
+    res_serial, res_idx, nresidues = result[3], result[7], result[9]
+
+    assert nresidues == 4
+    assert np.allclose(res_serial, np.array([0, 0, 0, 1, 1, 2, 3, 3, 3]))
+    assert np.allclose(res_idx, np.array([0, 1, 2, 3]))
+
+
 def test_calculate_overlap(test_molecule):
     # test the overlap is calculated correctly
 
