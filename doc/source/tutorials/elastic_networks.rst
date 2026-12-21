@@ -30,9 +30,10 @@ Elastic networks are applied in Martinize2 as per the section of the help::
                         all, or aspecified region defined by resids, with followingformat: <start_resid_1>:<end_resid_1>, <start_resid_2>:<end_resid_2>...
                         (default: molecule)
   -ecm [RB_CONTACT_MAP]
-                        Contact-map based elastic network: only add elastic bonds between residues in contact in the input structure, using the
-                        same contact map (OV + rCSU) as GoMartini. Accepts a contact map file, or just provide the flag to calculate it as part of
-                        Martinize2. All other elastic network options still apply. Requires -elastic. (default: None)
+                        Native-contact elastic network (NC-EN): only add elastic bonds between residues that are in contact in the input structure, instead
+                        of between all residues within the distance cutoffs. Contacts are determined from atomic overlap and chemistry (OV + rCSU). Accepts
+                        a contact map file, or just provide the flag to calculate it as part of Martinize2. All other elastic network options still apply.
+                        Requires -elastic. (default: None)
   -ecm-write-file [RB_CONTACT_MAP_WRITE_FILE]
                         Write out the elastic network contact map to file if calculating it as part of Martinize2. (default: False)
 
@@ -134,13 +135,13 @@ Will write elastic networks internally between residues 1 to 100, and residues 1
 these domains, nor between either of these domains and residues 101 to 149.
 
 
-Contact-map based elastic networks
-----------------------------------
+Native-contact elastic networks
+-------------------------------
 
-Instead of connecting every pair of backbone beads within the cutoff, the elastic network can be restricted to
-residues that are actually in contact in the input structure. The contacts are found with the same contact map
-as the :doc:`Go model <go_models>`: overlap (OV) and rCSU contacts calculated
-from the atomistic structure. As in the Go model, a contact is only used if it is found in both directions.
+Instead of connecting every pair of backbone beads within the cutoff, the native-contact elastic network (NC-EN)
+only connects residues that are in contact in the input structure. Contacts are determined from atomic overlap and
+chemistry (OV + rCSU) in the atomistic structure, using the same contact map code as the :doc:`Go model <go_models>`.
+As in the Go model, a contact is only used if it is found in both directions.
 
 ``martinize2 -f protein.pdb -o topol.top -x cg_protein.pdb -ff martini3001 -elastic -ecm``
 
@@ -153,7 +154,16 @@ The contact map is calculated from the input structure by default. To check it, 
 
 ``martinize2 -f protein.pdb -o topol.top -x cg_protein.pdb -ff martini3001 -elastic -ecm contact_map.out``
 
-This contact-map based network was developed and benchmarked for the
+Residues are matched by chain identifier and residue number, so every chain needs its own chain identifier.
+The contacts follow the structural units of the network. With ``-merge``, contacts between the merged chains are
+included, so the network also spans their interface:
+
+``martinize2 -f protein.pdb -o topol.top -x cg_protein.pdb -ff martini3001 -elastic -ecm -merge all``
+
+Adding ``-eunit chain`` keeps the network within each chain of the merged molecule. The contacts are then calculated
+for each input molecule separately. With ``-eunit all``, contacts between all molecules in the input are included.
+
+This native-contact network was developed and benchmarked for the
 `high-resolution Martini 3 protein model <https://github.com/Martini-Force-Field-Initiative/HighResolutionM3ProteinModel>`_
 (`Borges-Araújo et al., 2026 <https://www.biorxiv.org/content/10.64898/2026.11.24.766588v1>`_).
 For other Martini protein models, the conventional distance-based network (without ``-ecm``) remains the default.

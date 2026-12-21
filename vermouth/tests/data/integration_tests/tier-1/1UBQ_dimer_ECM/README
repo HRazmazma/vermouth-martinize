@@ -1,0 +1,13 @@
+### DETAILS:
+
+# Two copies of ubiquitin 1UBQ (chains A and B), with
+# chain B shifted by 32 A along y so that the two
+# copies touch
+
+### TEST:
+
+# -ff martini3001
+# contact-map based elastic network (-ecm) with -merge all
+# the contact map is calculated on the merged chains, so
+# elastic bonds are also placed between residues of
+# chain A and chain B that are in contact
